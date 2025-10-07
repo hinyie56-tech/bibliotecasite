@@ -27,7 +27,28 @@ if(themeSelect){
 // apply stored theme on load
 applyTheme(readTheme());
 
-const STORAGE_KEY = 'school-library-books-v1';
+// use structured storage to hold books/posts/pages
+const STORAGE_KEY = 'school-library-store-v1';
+
+function readStore(){
+  try{
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if(!raw){
+      // default seed
+      return {
+        books: sampleBooks.slice(),
+        posts: [],
+        pages: []
+      };
+    }
+    return JSON.parse(raw);
+  }catch(e){
+    return { books: sampleBooks.slice(), posts: [], pages: [] };
+  }
+}
+function writeStore(storeObj){
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(storeObj));
+}
 
 const sampleBooks = [
   { id: nanoid(), title: "Открытие школьного музея", source: "Школьная газета", date: "2025-05-10", type: "Новость", desc: "Торжественное открытие музейной экспозиции." },
@@ -35,23 +56,17 @@ const sampleBooks = [
   { id: nanoid(), title: "Расписание родительских собраний", source: "Администрация", date: "2025-04-01", type: "Новость", desc: "График на второй семестр." }
 ];
 
-function readStore(){
-  try{
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if(!raw) return sampleBooks.slice();
-    return JSON.parse(raw);
-  }catch(e){ return sampleBooks.slice(); }
-}
-function writeStore(list){
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
-}
+// initialize combined store state
+const store = readStore();
 
 const state = {
-  books: readStore(),
+  books: store.books || [],
+  posts: store.posts || [],
+  pages: store.pages || [],
   filter: '',
   category: '',
   sortBy: 'title',
-  view: 'posts' // 'books' or 'posts'
+  view: 'posts' // 'books' or 'posts' or 'pages'
 };
 
 const els = {
@@ -66,7 +81,8 @@ const els = {
   modalTitle: document.getElementById('modalTitle'),
   cancelBtn: document.getElementById('cancelBtn'),
   viewBooks: document.getElementById('viewBooks'),
-  viewPosts: document.getElementById('viewPosts')
+  viewPosts: document.getElementById('viewPosts'),
+  viewPages: document.getElementById('viewPages')
 };
 
 function uniqueCategories(list){
@@ -86,12 +102,15 @@ function populateCategoryFilter(){
 function render(){
   populateCategoryFilter();
   const filter = state.filter.trim().toLowerCase();
-  let items = state.books.filter(b=>{
-    // view filtering: books have author/year/category, posts have type/source
+
+  // choose data set based on view
+  const dataset = state.view === 'books' ? state.books : (state.view === 'pages' ? state.pages : state.posts);
+
+  let items = dataset.filter(b=>{
     const isBook = Boolean(b.author || b.year || b.category || b.pdfData);
     if(state.view === 'books' && !isBook) return false;
     if(state.view === 'posts' && isBook) return false;
-
+    // pages are neutral (render all)
     const textPool = (b.title || '') + ' ' + (b.source || b.author || '') + ' ' + (b.desc || '');
     const matchesText = !filter || textPool.toLowerCase().includes(filter);
     const matchesCat = !state.category || (state.view === 'books' ? b.category === state.category : b.type === state.category);
@@ -198,7 +217,7 @@ function openAdd(){
 function deleteBook(id){
   if(!confirm('Удалить книгу?')) return;
   state.books = state.books.filter(b=>b.id!==id);
-  writeStore(state.books);
+  writeStore({ books: state.books, posts: state.posts, pages: state.pages });
   render();
 }
 
@@ -270,8 +289,21 @@ els.viewPosts.addEventListener('click', ()=>{
   render();
 });
 
-/* ensure initial buttons state */
-if(state.view === 'books'){ els.viewBooks.classList.add('primary'); els.addBtn.textContent = 'Добавить книгу'; } else { els.viewPosts.classList.add('primary'); els.addBtn.textContent = 'Добавить запись'; }
+// view toggles: handle Pages button
+const viewPagesBtn = document.getElementById('viewPages');
+viewPagesBtn.addEventListener('click', ()=>{
+  state.view = 'pages';
+  viewPagesBtn.classList.add('primary');
+  els.viewBooks.classList.remove('primary');
+  els.viewPosts.classList.remove('primary');
+  els.addBtn.textContent = 'Добавить страницу';
+  render();
+});
+
+/* ensure initial buttons state includes pages option */
+if(state.view === 'books'){ els.viewBooks.classList.add('primary'); els.addBtn.textContent = 'Добавить книгу'; }
+else if(state.view === 'pages'){ viewPagesBtn.classList.add('primary'); els.addBtn.textContent = 'Добавить страницу'; }
+else { els.viewPosts.classList.add('primary'); els.addBtn.textContent = 'Добавить запись'; }
 
 // ensure admin UI reflects session
 updateAuthUI();
@@ -279,7 +311,6 @@ updateAuthUI();
 els.form.addEventListener('submit', (ev)=>{
   ev.preventDefault();
   const f = new FormData(els.form);
-  // read uploaded files synchronously via FileReader promises
   const coverFile = f.get('cover');
   const pdfFile = f.get('pdf');
   function fileToDataURL(file){
@@ -291,13 +322,13 @@ els.form.addEventListener('submit', (ev)=>{
       reader.readAsDataURL(file);
     });
   }
-  
+
   Promise.all([fileToDataURL(coverFile), fileToDataURL(pdfFile)]).then(([coverData, pdfData])=>{
     const editId = els.form.dataset.editId;
-    // build record depending on current view to avoid mixing posts and books
     let record;
     if(state.view === 'books'){
       record = {
+        id: editId || nanoid(),
         title: (f.get('title') || '').trim(),
         desc: (f.get('desc') || '').trim(),
         author: (f.get('author') || '').trim(),
@@ -305,27 +336,40 @@ els.form.addEventListener('submit', (ev)=>{
         category: (f.get('category') || '').trim()
       };
       if(coverData) record.coverData = coverData;
-      if(pdfData) record.pdfData = pdfData; // only for books
-    }else{
+      if(pdfData) record.pdfData = pdfData;
+      if(editId){
+        const idx = state.books.findIndex(b=>b.id===editId);
+        if(idx>=0) state.books[idx] = { ...state.books[idx], ...record };
+      }else state.books.push(record);
+    }else if(state.view === 'posts'){
       record = {
+        id: editId || nanoid(),
         title: (f.get('title') || '').trim(),
         source: (f.get('source') || '').trim(),
         date: (f.get('date') || '').trim(),
         type: (f.get('type') || '').trim(),
         desc: (f.get('desc') || '').trim()
       };
-      if(coverData) record.coverData = coverData; // posts may have cover, but never pdf
+      if(coverData) record.coverData = coverData;
+      if(editId){
+        const idx = state.posts.findIndex(b=>b.id===editId);
+        if(idx>=0) state.posts[idx] = { ...state.posts[idx], ...record };
+      }else state.posts.push(record);
+    }else if(state.view === 'pages'){
+      record = {
+        id: editId || nanoid(),
+        title: (f.get('title') || '').trim(),
+        desc: (f.get('desc') || '').trim()
+      };
+      if(coverData) record.coverData = coverData;
+      if(editId){
+        const idx = state.pages.findIndex(b=>b.id===editId);
+        if(idx>=0) state.pages[idx] = { ...state.pages[idx], ...record };
+      }else state.pages.push(record);
     }
-    
-    if(editId){
-      const idx = state.books.findIndex(b=>b.id===editId);
-      if(idx>=0){
-        state.books[idx] = { ...state.books[idx], ...record };
-      }
-    }else{
-      state.books.push({ id: nanoid(), ...record });
-    }
-    writeStore(state.books);
+
+    // persist combined store
+    writeStore({ books: state.books, posts: state.posts, pages: state.pages });
     els.modal.close();
     render();
   });
