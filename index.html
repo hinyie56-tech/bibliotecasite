@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Школьная библиотека</title>
+
+  <!-- Fonts -->
+  <link href="https://fonts.googleapis.com/css2?family=Cal+Sans:opsz,wght@8..144,300;8..144,500;8..144,700&display=swap" rel="stylesheet">
+
+  <link rel="stylesheet" href="styles.css">
+
+  <script type="importmap">
+  {
+    "imports": {
+      "nanoid": "https://cdn.jsdelivr.net/npm/nanoid@4.0.0/index.browser.min.js"
+    }
+  }
+  </script>
+</head>
+<body>
+  <!-- decorative scalable background -->
+  <div class="bg-decor" aria-hidden="true">
+    <img src="background.png" alt="Фоновая фотография школьной библиотеки" />
+  </div>
+
+  <header class="site-header">
+    <div class="container header-inner">
+      <img src="logo.png" alt="Логотип библиотеки" class="logo">
+      <div>
+        <h1>Школьная библиотека</h1>
+        <p class="subtitle">Новости и достижения школы — а также каталог книг</p>
+      </div>
+      <button id="addBtn" class="btn primary">Добавить запись</button>
+      <button id="loginBtn" class="btn">Вход</button>
+    </div>
+  </header>
+
+  <main class="container">
+    <nav class="view-nav">
+      <button id="viewBooks" class="btn">Книги</button>
+      <button id="viewPosts" class="btn">Новости и достижения</button>
+    </nav>
+
+    <section class="controls">
+      <input id="search" type="search" placeholder="Поиск по заголовку или источнику" />
+      <select id="categoryFilter">
+        <option value="">Все типы</option>
+      </select>
+      <select id="sort">
+        <option value="title">Сортировать: заголовок</option>
+        <option value="source">Сортировать: источник</option>
+        <option value="date">Сортировать: дата</option>
+      </select>
+
+      <!-- new theme selector -->
+      <label class="theme-control" aria-hidden="false">
+        Тема
+        <select id="themeSelect" title="Тема оформления">
+          <option value="light">Светлая</option>
+          <option value="warm">Тёплая</option>
+          <option value="soft">Мягкая</option>
+          <option value="dark">Тёмная</option>
+        </select>
+      </label>
+    </section>
+
+    <section id="booksGrid" class="books-grid" aria-live="polite">
+      <!-- ...existing content... -->
+    </section>
+
+    <!-- New recommended strip -->
+    <section id="recommended" class="recommended">
+      <h2>Рекомендуем вам</h2>
+      <div class="recommended-strip" id="recommendedStrip" aria-label="Рекомендуемые библиотеки"></div>
+    </section>
+  </main>
+
+  <!-- Add / Edit Modal -->
+  <dialog id="bookModal" class="modal">
+    <form id="bookForm" method="dialog" class="modal-form">
+      <h3 id="modalTitle">Добавить запись</h3>
+      <!-- Book fields -->
+      <label class="field-book">Автор
+        <input name="author" />
+      </label>
+      <label class="field-book">Год
+        <input name="year" type="number" min="1000" max="3000" />
+      </label>
+      <label class="field-book">Категория
+        <input name="category" />
+      </label>
+
+      <!-- Cover for both (shows for posts and books) -->
+      <label class="field-cover">Обложка (изображение)
+        <input name="cover" type="file" accept="image/*" />
+      </label>
+
+      <!-- PDF only for books -->
+      <label class="field-book">Файл (PDF)
+        <input name="pdf" type="file" accept="application/pdf" />
+      </label>
+
+      <!-- Post fields -->
+      <label class="field-post">Заголовок
+        <input name="title" />
+      </label>
+      <label class="field-post">Источник
+        <input name="source" />
+      </label>
+      <label class="field-post">Дата
+        <input name="date" type="date" />
+      </label>
+      <label class="field-post">Тип
+        <select name="type">
+          <option value="Новость">Новость</option>
+          <option value="Достижение">Достижение</option>
+          <option value="">Другое</option>
+        </select>
+      </label>
+
+      <label>Краткое описание
+        <textarea name="desc" rows="3"></textarea>
+      </label>
+      <menu class="modal-actions">
+        <button id="cancelBtn" type="button" class="btn">Отмена</button>
+        <button type="submit" class="btn primary">Сохранить</button>
+      </menu>
+    </form>
+  </dialog>
+
+  <!-- Login Modal -->
+  <dialog id="loginModal" class="modal" aria-label="Вход администратора">
+    <form id="loginForm" method="dialog" class="modal-form">
+      <h3>Вход администратора</h3>
+      <label>Пароль
+        <input id="adminPass" name="password" type="password" autocomplete="current-password" />
+      </label>
+      <div style="display:flex;gap:8px;justify-content:flex-end">
+        <button id="loginCancel" type="button" class="btn">Отмена</button>
+        <button type="submit" class="btn primary">Войти</button>
+      </div>
+      <p style="font-size:13px;color:var(--muted);margin:6px 0 0">Текущий пароль администратора: 123</p>
+    </form>
+  </dialog>
+
+  <template id="bookCard">
+    <article class="book-card">
+      <div class="book-cover-wrap" aria-hidden="false">
+        <img class="book-cover" src="" alt="Обложка" />
+      </div>
+      <div class="book-meta">
+        <h4 class="book-title"></h4>
+        <div class="book-source-date"></div>
+        <div class="book-type"></div>
+      </div>
+      <p class="book-desc"></p>
+      <div class="card-file-link"></div>
+      <div class="card-actions">
+        <button class="btn small borrow">Отметить</button>
+        <button class="btn small read">Читать</button>
+        <button class="btn small edit">Редактировать</button>
+        <button class="btn small danger delete">Удалить</button>
+      </div>
+    </article>
+  </template>
+
+  <!-- PDF Reader Modal -->
+  <dialog id="readerModal" class="modal reader-modal" aria-label="Чтение книги">
+    <div class="reader-header">
+      <button id="readerClose" class="btn">Закрыть</button>
+      <div class="reader-title"></div>
+      <a id="readerDownload" class="btn small" download>Скачать PDF</a>
+    </div>
+    <iframe id="readerFrame" src="" title="PDF Reader" frameborder="0"></iframe>
+  </dialog>
+
+  <script src="app.js" type="module"></script>
+</body>
+</html>
